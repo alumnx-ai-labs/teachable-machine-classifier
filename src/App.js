@@ -1,5 +1,5 @@
-import React, { useState, useRef, useCallback } from 'react';
-import { Upload, X, FileImage, AlertCircle, MapPin, Check, Trash2 } from 'lucide-react';
+import { useState, useRef, useCallback, useEffect } from 'react';
+import { Upload, X, FileImage, AlertCircle, MapPin, Check, Trash2, Sun, Moon } from 'lucide-react';
 import './App.css';
 import EXIF from 'exif-js';
 
@@ -11,6 +11,7 @@ const TeachableMachineImageClassifier = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [duplicatePairs, setDuplicatePairs] = useState([]);
   const [isCheckingDuplicates, setIsCheckingDuplicates] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(false);
   const fileInputRef = useRef(null);
 
   // Backend URL from environment variable
@@ -295,8 +296,28 @@ const TeachableMachineImageClassifier = () => {
     setDuplicatePairs([]);
   };
 
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('theme');
+    setIsDarkMode(savedTheme === 'dark');
+  }, []);
+
+  useEffect(() => {
+    document.body.className = isDarkMode ? 'dark-theme' : 'light-theme';
+    localStorage.setItem('theme', isDarkMode ? 'dark' : 'light');
+  }, [isDarkMode]);
+
+  const toggleTheme = () => {
+    setIsDarkMode(!isDarkMode);
+  };
+
   return (
     <div className="app-container">
+      <button
+        onClick={toggleTheme}
+        className='theme-toggle-fixed'
+      >
+        {isDarkMode ? <Sun size={20}/> : <Moon size={20}/>}
+      </button>
       <div className="header">
         <h1 className="app-title">Teachable Machine Mango Tree Classifier</h1>
         <p className="app-description">
