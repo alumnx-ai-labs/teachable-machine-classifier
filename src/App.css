@@ -562,3 +562,145 @@
 .model-option input[type="radio"]:disabled {
   opacity: 0.5;
 }
+
+/* Cloudinary Section Styles */
+.cloudinary-section {
+  margin: 20px auto;
+  max-width: 1200px;
+  padding: 20px;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.cloudinary-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.save-all-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: #4CAF50;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 16px;
+  transition: background 0.3s;
+}
+
+.save-all-button:hover:not(:disabled) {
+  background: #45a049;
+}
+
+.save-all-button:disabled {
+  background: #ccc;
+  cursor: not-allowed;
+}
+
+.spinner-small {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+/* Upload Progress Styles */
+.upload-progress-container {
+  margin-top: 20px;
+}
+
+.upload-progress-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.progress-filename {
+  flex: 0 0 200px;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progress-bar {
+  flex: 1;
+  height: 20px;
+  background: #f0f0f0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4CAF50, #8BC34A);
+  transition: width 0.3s ease;
+}
+
+.progress-percent {
+  flex: 0 0 50px;
+  text-align: right;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+/* Cloud Badge on Cards */
+.cloud-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #4CAF50;
+  color: white;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  z-index: 10;
+}
+
+.individual-upload-btn {
+  margin-top: 10px;
+  width: 100%;
+  padding: 8px;
+  background: #2196F3;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.3s;
+}
+
+.individual-upload-btn:hover:not(:disabled) {
+  background: #1976D2;
+}
+
+.individual-upload-btn:disabled {
+  background: #4CAF50;
+  cursor: default;
+}
+
+.cloudinary-link {
+  margin-top: 8px;
+  text-align: center;
+}
+
+.cloudinary-link a {
+  color: #2196F3;
+  text-decoration: none;
+  font-size: 14px;
+}
+
+.cloudinary-link a:hover {
+  text-decoration: underline;
+}
