@@ -12,6 +12,10 @@ const TeachableMachineImageClassifier = () => {
   const [duplicatePairs, setDuplicatePairs] = useState([]);
   const [isCheckingDuplicates, setIsCheckingDuplicates] = useState(false);
   const fileInputRef = useRef(null);
+  const [isUploadingToCloud, setIsUploadingToCloud] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState({});  // uploadProgress will track: { imageId: percentComplete }
+  const [cloudinaryUrls, setCloudinaryUrls] = useState({});  
+
 
   // Backend URL from environment variable
   const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:8000';
@@ -295,6 +299,233 @@ const TeachableMachineImageClassifier = () => {
     setDuplicatePairs([]);
   };
 
+
+// NEW FUNCTION: Direct upload to Cloudinary (more efficient!)
+const uploadDirectToCloudinary = async (imageResult) => {
+  try {
+    // Step 1: Get signature from backend (lightweight - just gets permission)
+    const signatureResponse = await fetch(`${BACKEND_URL}/get-cloudinary-signature`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        folder: 'mango-trees',
+        // tags: [], // Backend will add tags based on your requirements
+        // context: contextData.join('|')
+      })
+    });
+    
+    if (!signatureResponse.ok) {      
+      throw new Error('Failed to get upload signature');
+    }
+    
+    const { signature, timestamp, cloudName, apiKey } = await signatureResponse.json();
+    
+    // Step 2: Prepare form data for Cloudinary
+    const formData = new FormData();
+    formData.append('file', imageResult.file);
+    formData.append('api_key', apiKey);
+    formData.append('timestamp', timestamp);
+    formData.append('signature', signature);
+    formData.append('folder', 'mango-trees');
+    
+    // Step 3: Upload directly to Cloudinary!
+    const cloudinaryResponse = await fetch(
+      `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+      {
+        method: 'POST',
+        body: formData
+      }
+    );
+    
+    if (!cloudinaryResponse.ok) {
+      const errorData = await cloudinaryResponse.json();
+
+
+      alert(`errorData: ${errorData}`);
+
+
+      throw new Error(errorData.error?.message || 'Cloudinary upload failed');
+    }
+    
+    const cloudinaryResult = await cloudinaryResponse.json();
+    
+    // Step 4: Save metadata to your backend (optional but recommended)
+    try {
+      await fetch(`${BACKEND_URL}/save-image-metadata`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cloudinaryUrl: cloudinaryResult.secure_url,
+          publicId: cloudinaryResult.public_id,
+          originalName: imageResult.file.name,
+          predictions: imageResult.predictions,
+          location: imageResult.location,
+          uploadedAt: new Date().toISOString()
+        })
+      });
+    } catch (metadataError) {
+      console.warn('Failed to save metadata to backend:', metadataError);
+      // Don't fail the whole upload if metadata save fails
+    }
+    
+    // Step 5: Update UI with the Cloudinary URL
+    setCloudinaryUrls(prev => ({
+      ...prev,
+      [imageResult.id]: cloudinaryResult.secure_url
+    }));
+    
+    // Clear upload progress for this image
+    setUploadProgress(prev => {
+      const newProgress = { ...prev };
+      delete newProgress[imageResult.id];
+      return newProgress;
+    });
+    
+    return cloudinaryResult;
+    
+  } catch (error) {
+    console.error('Error uploading to Cloudinary:', error);
+    // Clear progress on error
+    setUploadProgress(prev => {
+      const newProgress = { ...prev };
+      delete newProgress[imageResult.id];
+      return newProgress;
+    });
+    throw error;
+  }
+};
+
+
+// UPDATED: Function to save all images to Cloudinary (using direct upload)
+const saveAllToCloudinary = async () => {
+  setIsUploadingToCloud(true);
+  setUploadProgress({});
+  
+  try {
+    // Initialize progress for all images
+    const initialProgress = {};
+    imageResults.forEach(img => {
+      initialProgress[img.id] = 0;
+    });
+    setUploadProgress(initialProgress);
+    
+    // Upload images in batches to avoid overwhelming the server
+    const batchSize = 3; // Upload 3 at a time
+    const results = [];
+    let successCount = 0;
+    let failedCount = 0;
+    
+    for (let i = 0; i < imageResults.length; i += batchSize) {
+      const batch = imageResults.slice(i, i + batchSize);
+      
+      // Update progress for current batch
+      batch.forEach(img => {
+        setUploadProgress(prev => ({
+          ...prev,
+          [img.id]: 50 // Show 50% when upload starts
+        }));
+      });
+      
+      // Upload batch in parallel using the new direct upload
+      const batchPromises = batch.map(image => 
+        uploadDirectToCloudinary(image)
+          .then(result => {
+            successCount++;
+            setUploadProgress(prev => ({
+              ...prev,
+              [image.id]: 100
+            }));
+            return result;
+          })
+          .catch(error => {
+            failedCount++;
+            console.error(`Failed to upload ${image.file.name}:`, error);
+            return null;
+          })
+      );
+      
+      const batchResults = await Promise.allSettled(batchPromises);
+      const successfulResults = batchResults
+        .filter(result => result.status === 'fulfilled' && result.value)
+        .map(result => result.value);
+      
+      results.push(...successfulResults);
+    }
+    
+    // Show results
+    if (failedCount > 0) {
+      alert(`Uploaded ${successCount} images successfully. ${failedCount} failed.`);
+    } else {
+      alert(`Successfully uploaded all ${successCount} images to Cloudinary!`);
+    }
+    
+    return results;
+    
+  } catch (error) {
+    alert('Upload process encountered an error. Please check the console.');
+    console.error('Upload error:', error);
+  } finally {
+    setIsUploadingToCloud(false);
+    // Clear progress after a delay
+    setTimeout(() => setUploadProgress({}), 2000);
+  }
+};
+
+// Function to save selected images only (using direct upload)
+// const saveSelectedToCloudinary = async (selectedImageIds) => {
+//   const selectedImages = imageResults.filter(
+//     img => selectedImageIds.includes(img.id)
+//   );
+  
+//   if (selectedImages.length === 0) {
+//     alert('No images selected');
+//     return;
+//   }
+  
+//   setIsUploadingToCloud(true);
+  
+//   try {
+//     // Initialize progress for selected images
+//     const initialProgress = {};
+//     selectedImages.forEach(img => {
+//       initialProgress[img.id] = 0;
+//     });
+//     setUploadProgress(initialProgress);
+    
+//     // Upload all selected images using the new direct upload
+//     const promises = selectedImages.map(img => 
+//       uploadDirectToCloudinary(img)
+//         .then(result => {
+//           setUploadProgress(prev => ({
+//             ...prev,
+//             [img.id]: 100
+//           }));
+//           return result;
+//         })
+//         .catch(error => {
+//           console.error(`Failed to upload ${img.file.name}:`, error);
+//           return null;
+//         })
+//     );
+    
+//     const results = await Promise.allSettled(promises);
+//     const successCount = results.filter(r => r.status === 'fulfilled' && r.value).length;
+    
+//     alert(`Uploaded ${successCount} of ${selectedImages.length} images successfully!`);
+    
+//   } catch (error) {
+//     alert('Upload failed. Please try again.');
+//     console.error('Upload error:', error);
+//   } finally {
+//     setIsUploadingToCloud(false);
+//     // Clear progress after a delay
+//     setTimeout(() => setUploadProgress({}), 2000);
+//   }
+// };
+
+
+
+
   return (
     <div className="app-container">
       <div className="header">
@@ -454,6 +685,54 @@ const TeachableMachineImageClassifier = () => {
         </div>
       )}
 
+      {/* Cloudinary Upload Section */}
+      {imageResults.length > 0 && (
+        <div className="cloudinary-section">
+          <div className="cloudinary-header">
+            <h3>Save to Cloud</h3>
+            <div className="cloudinary-buttons">
+              <button 
+                onClick={saveAllToCloudinary}
+                disabled={isUploadingToCloud || imageResults.length === 0}
+                className="save-all-button"
+              >
+                {isUploadingToCloud ? (
+                  <>
+                    <div className="spinner-small"></div>
+                    Uploading...
+                  </>
+                ) : (
+                  <>
+                    <Upload size={16} />
+                    Save All to Cloudinary ({imageResults.length})
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+          
+          {/* Upload Progress Bar */}
+          {isUploadingToCloud && (
+            <div className="upload-progress-container">
+              {imageResults.map(image => (
+                <div key={image.id} className="upload-progress-item">
+                  <span className="progress-filename">{image.file.name}</span>
+                  <div className="progress-bar">
+                    <div 
+                      className="progress-fill"
+                      style={{ width: `${uploadProgress[image.id] || 0}%` }}
+                    />
+                  </div>
+                  <span className="progress-percent">
+                    {uploadProgress[image.id] || 0}%
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Results Grid */}
       <div className="results-grid">
         {/* Sort results by timestamp (newest first) */}
@@ -483,6 +762,28 @@ const TeachableMachineImageClassifier = () => {
                   </span>
                 </div>
 
+                {/* Cloudinary Status */}
+                <div className="cloudinary-status">
+                  {cloudinaryUrls[result.id] ? (
+                    <>
+                      <span className="status-badge uploaded">
+                        Uploaded
+                      </span>
+                      <a href={cloudinaryUrls[result.id]} target="_blank" rel="noopener noreferrer" className="cloudinary-link">
+                        View on Cloudinary
+                      </a>
+                    </>
+                  ) : uploadProgress[result.id] ? (
+                    <span className="status-badge uploading">
+                      Uploading ({uploadProgress[result.id]}%)
+                    </span>
+                  ) : (
+                    <span className="status-badge not-uploaded">
+                      Not uploaded
+                    </span>
+                  )}
+                </div>
+
                 {result.location ? (
                   <div className="location-info">
                     <MapPin size={14} className="location-icon" />
@@ -503,10 +804,8 @@ const TeachableMachineImageClassifier = () => {
 
                 <div className="predictions">
                   <h4 className="predictions-title">Predictions:</h4>
-                  {/* Sort predictions: mango_tree first, then not_mango_tree, then others by probability */}
                   {result.predictions
                     .sort((a, b) => {
-                      // Priority order: mango_tree, not_mango_tree, then others by probability
                       const getPriority = (pred) => {
                         if (pred.className.toLowerCase() === 'mango_tree') return 1;
                         if (pred.className.toLowerCase() === 'not_mango_tree') return 2;
@@ -520,7 +819,6 @@ const TeachableMachineImageClassifier = () => {
                         return priorityA - priorityB;
                       }
 
-                      // If same priority, sort by probability (highest first)
                       return b.probability - a.probability;
                     })
                     .slice(0, 3)
@@ -546,7 +844,8 @@ const TeachableMachineImageClassifier = () => {
               </div>
             </div>
           ))}
-      </div>
+      </div>       
+
 
       {/* Empty State */}
       {imageResults.length === 0 && !isProcessing && (
@@ -573,7 +872,7 @@ const TeachableMachineImageClassifier = () => {
         <ul className="instructions-list">
           <li>• Upload images with GPS location data for classification</li>
           <li>• Images will be automatically sent to the backend for proximity checking</li>
-          <li>• If images are found within 1 meter of each other, you'll see duplicate resolution options</li>
+          <li>• If images are found within 1 meter of each other, you will see duplicate resolution options </li>
           <li>• Update TEACHABLE_MACHINE_URL and REACT_APP_BACKEND_URL in your environment</li>
           <li>• Each image can be removed individually using the X button</li>
         </ul>
